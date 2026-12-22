@@ -496,13 +496,24 @@ document.addEventListener('change',e=>{if(e.target.matches('#wt input'))return c
  if(e.target.dataset.ps){const d=e.target.dataset.ps,q=VST(jaar).find(z=>z.d==d),aan=e.target.checked,A=vpNu().filter(z=>z.d!=d);if(aan)A.push(q);Promise.resolve(vpZet(A,q.t+(aan?' toegevoegd':' verwijderd'))).then(vpList);return}if(e.target.id=='rf'&&e.target.files[0]){restore(e.target.files[0]);e.target.value=''}});
 let last=now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&last!=now()){last=now();if(!form)draw()}});
 
+/* voor de live versie: mag de pagina nu ververst worden zonder dat er invoer verloren gaat, en waar was je? */
+window.magVernieuwen=()=>!busy&&!fl&&!Object.keys(P).length&&!form&&!dlg&&!document.activeElement?.matches('input,select')&&($('inl').hidden||!$('inl_e').value);
+window.waarBenIk=()=>({s27:1,sh:1,tab,jaar,ma,soort,per,kd,kv,xv,xd});
 /* herstel na een nieuwe versie van de app */
 const hot=window.claude?.hot,vals=()=>[...document.querySelectorAll('#view form [id],#dlg [id]')].filter(e=>'value'in e&&e.type!='file'&&e.type!='submit'&&e.type!='button').map(e=>[e.id,e.type=='checkbox'?e.checked:e.value]);
 hot?.snapshot?.(()=>({s27:1,sh:1,per,kd,kv,xv,xd,tab,jaar,ma,soort,dlg,v:vals()}));
 const start=d=>{if(d&&d.jaar&&!d.s27)d={...d,jaar,ma,dlg:null,v:d.dlg?[]:(d.v||[]).filter(q=>q[0]!='fst'&&q[0]!='fv')};
  if(d&&d.jaar){({tab,jaar,ma,soort}=d);per=d.per||per;kd=d.kd||kd;kv=d.kv||kv;xv=d.xv||xv;xd=d.xd||xd;if(!d.sh&&(!d.v?.length||tab=='jaar'))tab='home';if(d.dlg||d.v?.length){const o=draw;let n=0;const t=setInterval(()=>{if(++n>60)clearInterval(t);if(!ready)return;clearInterval(t);d.v.forEach(([i,x])=>{const e=$(i);if(e)typeof x=='boolean'?e.checked=x:e.value=x});if($('fc'))tot()},200)}}
  $('yy').textContent=jaar;window.claude?.use?cloud():window.FB?fire():local()};
-hot?.ready?hot.ready(start):start(hot?.data);
+let terug=null;try{terug=JSON.parse(sessionStorage.getItem('mijn-uren-plek'));sessionStorage.removeItem('mijn-uren-plek')}catch{}
+hot?.ready?hot.ready(start):start(hot?.data||terug);
 }
 </script>
-<script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})</script></body></html>
+<script>
+/* automatisch bijwerken: bij openen, bij terugkeren naar de app en elk half uur kijken of er een nieuwe versie is */
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='b24379b7af',sw=navigator.serviceWorker;
+ sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const kijk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)kijk()});addEventListener('online',kijk);setInterval(kijk,18e5)}).catch(()=>{});
+ let bezig=false;sw.addEventListener('controllerchange',async()=>{if(bezig||!sw.controller)return;const v=await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);sw.controller.postMessage('versie',[c.port2]);setTimeout(ok,5000)});if(!v||v=='mijn-uren-'+VER||bezig)return;bezig=true;
+  /* pas verversen als er niets wordt ingevuld */
+  const doe=()=>{if(window.magVernieuwen&&!window.magVernieuwen())return setTimeout(doe,3000);try{sessionStorage.setItem('mijn-uren-plek',JSON.stringify(window.waarBenIk()))}catch{}location.reload()};doe()})}
+</script></body></html>
