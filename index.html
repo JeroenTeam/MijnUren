@@ -203,14 +203,16 @@ async function cloud(){
    e=>{clearTimeout(late);ready=false;say('De verbinding met je gegevens is verbroken ('+e.code+'). Sluit de app en open hem opnieuw.')})
  }catch(e){clearTimeout(late);say('Je uren konden niet worden geladen. Sluit de app en open hem opnieuw.')}}
 /* Firebase: alleen in de live versie, die window.FB met de projectgegevens meegeeft. Werkt ook zonder internet: de SDK bewaart alles op het apparaat en werkt bij zodra er verbinding is. */
-let SYN=null,uitloggen=null,wiein='';
-function fire(){firebase.initializeApp(window.FB);const au=firebase.auth(),db=firebase.firestore();if(window.FB_TEST)window.FB_TEST(au,db);
+let SYN=null,uitloggen=null,wiein='',ACC=null,beheer=false;
+function fire(){firebase.initializeApp(window.FB);const au=firebase.auth(),db=firebase.firestore();au.languageCode='nl';if(window.FB_TEST)window.FB_TEST(au,db);
  const cache=db.enablePersistence({synchronizeTabs:true}).catch(()=>{});let stop=null,pend=false;
  SYN=()=>pend?(navigator.onLine?'Bijwerken…':'Geen internet. Je invoer staat op dit apparaat en wordt later bijgewerkt.'):navigator.onLine?'Alles is bijgewerkt':'Geen internet';
  for(const e of['online','offline'])addEventListener(e,()=>stat());
  au.onAuthStateChanged(async u=>{await cache;if(stop){stop();stop=null}
   if(!u){ready=false;D={};say('');for(const i of['work','side','yr'])$(i).hidden=true;$('wb').hidden=true;$('inl').hidden=false;return}
-  $('inl').hidden=true;$('inl_w').value='';wiein=u.email||'';let eerste=true;say('Je uren worden geladen…');
+  $('inl').hidden=true;$('inl_w').value='';wiein=u.email||'';beheer=false;
+  /* beheerder ben je als beheerders/<jouw id> bestaat; dat kan alleen in de Firebase-console worden aangemaakt */
+  db.collection('beheerders').doc(u.uid).get().then(s=>{beheer=s.exists;gebList()}).catch(()=>{});let eerste=true;say('Je uren worden geladen…');
   const late=setTimeout(()=>{if(!ready)say('Je uren zijn nog niet bereikbaar. De eerste keer op dit apparaat heb je internet nodig.')},10000),
    col=db.collection('users').doc(u.uid).collection('uren'),fout=e=>toast(e.code=='permission-denied'?'Niet opgeslagen: je hebt geen toegang. Controleer de regels in Firebase.':'Niet opgeslagen ('+e.code+').');
   /* niet wachten op de server: zonder internet zou dat blijven hangen */
@@ -218,7 +220,8 @@ function fire(){firebase.initializeApp(window.FB);const au=firebase.auth(),db=fi
   stop=col.onSnapshot({includeMetadataChanges:true},q=>{pend=q.metadata.hasPendingWrites;const n={};q.docs.forEach(d=>n[d.id]=d.data());D=lap(n);if(!ready&&(!q.metadata.fromCache||q.size)){ready=true;clearTimeout(late);say('')}if(ready&&(eerste||q.docChanges().length)){eerste=false;draw()}stat()},
    e=>{clearTimeout(late);ready=false;say(e.code=='permission-denied'?'Geen toegang tot je gegevens. Controleer de regels van de database in Firebase.':'De verbinding met je gegevens is verbroken ('+e.code+'). Open de app opnieuw.')})});
  uitloggen=async()=>{if(pend)return toast('Er staat nog invoer op dit apparaat die niet is bijgewerkt. Maak eerst verbinding met internet.');if(stop){stop();stop=null}await au.signOut();try{await db.terminate();await db.clearPersistence()}catch{}location.reload()};
- const F=e=>({'auth/network-request-failed':'Geen verbinding met internet.','auth/too-many-requests':'Te vaak geprobeerd. Wacht een paar minuten.','auth/invalid-email':'Vul een geldig e-mailadres in.','auth/user-disabled':'Dit account is uitgeschakeld.'})[e.code]||'Het e-mailadres of wachtwoord klopt niet.';
+ ACC={async wijzig(oud,nieuw){const u=au.currentUser;await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,oud));await u.updatePassword(nieuw)},link:m=>au.sendPasswordResetEmail(m)};
+ const F=e=>({'auth/network-request-failed':'Geen verbinding met internet.','auth/too-many-requests':'Te vaak geprobeerd. Wacht een paar minuten.','auth/invalid-email':'Vul een geldig e-mailadres in.','auth/user-disabled':'Dit account is uitgeschakeld.'})[e.code]||'Het e-mailadres of wachtwoord klopt niet.';ACC.fout=F;
  $('inl').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const m=$('inl_e').value.trim(),w=$('inl_w').value;if(!m||!w)return $('inl_f').textContent='Vul je e-mailadres en wachtwoord in.';$('inl_f').textContent='';try{await au.signInWithEmailAndPassword(m,w)}catch(x){$('inl_f').textContent=F(x)}});
  $('inl_r').onclick=async()=>{const m=$('inl_e').value.trim();if(!m)return $('inl_f').textContent='Vul eerst je e-mailadres in.';try{await au.sendPasswordResetEmail(m);$('inl_f').textContent='Als dit adres bekend is, krijg je een e-mail om een nieuw wachtwoord te kiezen.'}catch(x){$('inl_f').textContent=x.code=='auth/user-not-found'?'Als dit adres bekend is, krijg je een e-mail om een nieuw wachtwoord te kiezen.':F(x)}}}
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
@@ -255,7 +258,7 @@ function draw(){
  for(const[k,a,b]of[['vak','sv','svp'],['over','so','sop']]){const s=saldo(L[k],t),e=eind(L[k]);/* groot: wat er overblijft na alles wat al is ingepland */$(a).textContent=uur(e);
   const pl=L[k].filter(x=>!x.first&&x.s>t),min=-pl.filter(x=>x.m<0).reduce((q,x)=>q+x.m,0),pls=pl.filter(x=>x.m>0).reduce((q,x)=>q+x.m,0);
   $(b).textContent=min||pls?'uur over'+(min?', na '+uur(min)+' uur ingepland':'')+(pls?(min?' en ':', met ')+uur(pls)+' uur erbij':'')+'. Stand '+(t<L[k][0].s?'op '+kort(L[k][0].s):'vandaag')+': '+uur(s)+' uur':'uur'}
-  if(tab=='inst'){if(form!='inst'+jaar)setup(false);else vpList();return}
+  if(tab=='inst'){if(form!='inst'+jaar)setup(false);else{vpList();gebList()}return}
  form=null;({home,week,saldo:verloop,kal,exp})[tab](L)}
 const wkn=m=>{const d=dt(add(m,3));return 1+Math.round((dt(m)-dt(mon(iso(new Date(d.getFullYear(),0,4,12)))))/6048e5)};
 function home(L){const c=D['jaar-'+jaar],m=maV(jaar),
@@ -345,8 +348,19 @@ function setup(first){form=(first?'setup':'inst')+jaar;const own=D['jaar-'+jaar]
  <fieldset><legend>Verplichte vrije dagen</legend><p class="h">Dagen waarop je verplicht vrij bent. Je ingeroosterde uren gaan die dag vanzelf van je verlofsaldo af. Aanvinken wordt meteen verwerkt.</p><div id="ps" class="g" style="gap:0 14px"></div><p><b>Andere dag toevoegen</b></p>
  <div class="g"><label>Datum<input type="date" id="pa" min="${jaar}-01-01" max="${jaar}-12-31"></label><label>Omschrijving<input id="po" required maxlength="60" autocomplete="off" placeholder="bijv. brugdag"></label><button type="button" id="pt">Toevoegen</button></div><p class="err" id="pe" role="alert" hidden></p><div id="pl"></div></fieldset>
  <p class="err" id="fe" role="alert"></p><div class="row"><button class="p" type="submit">${first?'Opslaan en beginnen':'Instellingen opslaan'}</button></div></form>
- ${uitloggen?`<fieldset><legend>Account</legend><p class="h">Ingelogd als ${esc(wiein)}. Je uren worden op al je apparaten bijgewerkt.</p><div class="row"><button id="uit">Uitloggen op dit apparaat</button></div></fieldset>`:''}<fieldset><legend>Back-up</legend><p class="h">Bewaar af en toe een kopie van al je gegevens, of zet een eerdere kopie terug.</p><div class="row"><button id="bk">Back-up downloaden</button><button id="rs">Back-up terugzetten</button><input type="file" id="rf" accept=".json,application/json" hidden></div></fieldset>`;
- if(!own&&vpY!=jaar){const v=D['jaar-'+(jaar-1)],V=VST(jaar);vpN=v?VST(jaar-1).flatMap((q,i)=>vpl(v).some(z=>z.d==q.d)?[V[i]]:[]):[];vpY=jaar}vpList();tot()}
+ ${uitloggen?`<fieldset><legend>Account</legend><p class="h">Ingelogd als ${esc(wiein)}. Je uren worden op al je apparaten bijgewerkt.</p><div class="row"><button id="uit">Uitloggen op dit apparaat</button></div>
+ <form id="fww" novalidate><h3>Wachtwoord wijzigen</h3><input type="email" autocomplete="username" value="${esc(wiein)}" hidden><div class="g"><label>Huidig wachtwoord<input id="ww_o" type="password" autocomplete="current-password"></label><label>Nieuw wachtwoord<input id="ww_n" type="password" autocomplete="new-password"></label><label>Herhaal nieuw wachtwoord<input id="ww_h" type="password" autocomplete="new-password"></label></div><p class="h">Minstens 10 tekens. Andere apparaten vragen daarna om opnieuw in te loggen.</p><p id="ww_m" role="status" hidden></p><div class="row"><button class="p" type="submit">Wachtwoord wijzigen</button></div></form></fieldset>
+ <fieldset id="bhr" hidden><legend>Beheer: gebruikers</legend><p class="h">Alleen jij als beheerder ziet dit. Stuur een gebruiker een link om een nieuw wachtwoord te kiezen. Een nieuw account maak je aan in Firebase.</p><div id="gl"></div><form id="fgb" novalidate><div class="g"><label>Naam<input id="gb_n" maxlength="60" autocomplete="off"></label><label>E-mailadres<input id="gb_e" type="email" maxlength="120" autocomplete="off"></label><button type="submit">Aan lijst toevoegen</button></div><p id="gb_m" class="err" role="alert" hidden></p></form></fieldset>`:''}<fieldset><legend>Back-up</legend><p class="h">Bewaar af en toe een kopie van al je gegevens, of zet een eerdere kopie terug.</p><div class="row"><button id="bk">Back-up downloaden</button><button id="rs">Back-up terugzetten</button><input type="file" id="rf" accept=".json,application/json" hidden></div></fieldset>`;
+ if(!own&&vpY!=jaar){const v=D['jaar-'+(jaar-1)],V=VST(jaar);vpN=v?VST(jaar-1).flatMap((q,i)=>vpl(v).some(z=>z.d==q.d)?[V[i]]:[]):[];vpY=jaar}vpList();gebList();tot()}
+/* wachtwoord en beheer (alleen in de live versie) */
+const meld=(i,t,goed)=>{const e=$(i);if(!e)return;e.textContent=t;e.hidden=!t;e.className=goed?'':'err'};
+async function wwWijzig(){const o=$('ww_o').value,n=$('ww_n').value,b=$('fww').querySelector('button');if(!o)return meld('ww_m','Vul je huidige wachtwoord in.');if(n.length<10)return meld('ww_m','Het nieuwe wachtwoord moet minstens 10 tekens hebben.');if(n!=$('ww_h').value)return meld('ww_m','De twee nieuwe wachtwoorden zijn niet gelijk.');if(n==o)return meld('ww_m','Kies een ander wachtwoord dan je huidige.');
+ b.disabled=true;meld('ww_m','Bezig…',1);try{await ACC.wijzig(o,n);for(const i of['ww_o','ww_n','ww_h'])if($(i))$(i).value='';meld('ww_m','Je wachtwoord is gewijzigd.',1)}
+ catch(e){meld('ww_m',/wrong-password|invalid-credential|invalid-login/.test(e.code)?'Je huidige wachtwoord klopt niet.':/weak-password|does-not-meet/.test(e.code)?'Dit wachtwoord is te zwak. Kies een langer wachtwoord.':/network|too-many/.test(e.code)?ACC.fout(e):'Het wachtwoord is niet gewijzigd. Probeer het opnieuw.')}b.disabled=false}
+const gebr=()=>(Array.isArray(D.gebruikers?.lijst)?D.gebruikers.lijst:[]).filter(q=>q&&q.e);
+function gebList(){if(!$('bhr'))return;$('bhr').hidden=!beheer;const A=gebr();$('gl').innerHTML=A.length?A.map(q=>`<div class="vp"><span><b>${esc(q.n)}</b> <span class="h">${esc(q.e)}</span></span><button type="button" data-gl="${esc(q.e)}">Stuur link</button><button type="button" data-gw="${esc(q.e)}" aria-label="${esc(q.n)} van de lijst halen">Van lijst</button></div>`).join(''):'<p class="h">Nog niemand op de lijst.</p>'}
+async function gebAdd(){const n=$('gb_n').value.trim(),e=$('gb_e').value.trim().toLowerCase(),A=gebr();if(!n)return meld('gb_m','Vul een naam in.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))return meld('gb_m','Vul een geldig e-mailadres in.');if(A.some(q=>q.e==e))return meld('gb_m','Dit e-mailadres staat al op de lijst.');meld('gb_m','');if(await save([['gebruikers',{lijst:[...A,{n,e}].sort((a,b)=>a.n.localeCompare(b.n,'nl'))}]],n+' staat op de lijst')){$('gb_n').value=$('gb_e').value='';gebList()}}
+async function gebLink(e,b){b.disabled=true;try{await ACC.link(e);toast('Heeft '+e+' een account, dan is de link verstuurd.')}catch(x){toast(x.code=='auth/user-not-found'?'Er is geen account met '+e+'.':'De link is niet verstuurd. '+(/network|too-many|invalid-email/.test(x.code)?ACC.fout(x):'Probeer het opnieuw.'))}b.disabled=false}
 let vpN=[],vpY=0;/* lijst zolang het jaar nog niet is opgeslagen */
 const vpNu=()=>D['jaar-'+jaar]?vpl(D['jaar-'+jaar]):vpN;
 function vpList(){const e=$('pl');if(!e)return;const A=vpNu(),X=A.map(q=>D['jaar-'+jaar]?(vplDag(D,q.d)?rooster(D,q.d):0):null),n=X.reduce((a,b)=>a+(b||0),0);
@@ -472,7 +486,7 @@ document.addEventListener('keydown',e=>{if($('nav').hidden)return;const B=[...$(
 document.addEventListener('focusin',e=>{if(!e.target.closest('.tb'))menu(false)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.id!='mb'&&!e.target.closest('#nav'))menu(false);if(!b||$('work').hidden)return;const d=b.dataset,i=b.id;
  if(i=='mb')return menu($('nav').hidden);if(b.closest('#nav'))menu(false,true);
- if(i=='uit')return uitloggen();if(i=='yp')goY(jaar-1);else if(i=='yn')goY(jaar+1);
+ if(i=='uit')return uitloggen();if(d.gl)return gebLink(d.gl,b);if(d.gw)return save([['gebruikers',{lijst:gebr().filter(q=>q.e!=d.gw)}]],'Van de lijst gehaald');if(i=='yp')goY(jaar-1);else if(i=='yn')goY(jaar+1);
 
  else if(d.tab||d.go){tab=d.tab||d.go;if(tab=='exp')xd=jaar==+kdStart().slice(0,4)?kdStart():jaar+'-01-01';if(tab=='home'){jaar=Math.max(EERST,+now().slice(0,4));ma=maV(jaar);kd=kdStart()}if(d.go=='week')ma=maV(jaar);form=null;draw();scrollTo(0,0)}
  else if(d.kv){kv=d.kv;draw()}else if(d.kn)kalNaar(+d.kn);else if(d.km){kd=d.km;kv='maand';draw();scrollTo(0,0)}
@@ -487,7 +501,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.i
  else if(d.xv){xv=d.xv;draw()}else if(d.xn){xd=xStap(+d.xn);draw()}else if(i=='xl')excel();else if(i=='pf')pdf();
  else if(i=='bk')down('mijn-uren-backup-'+now()+'.json',JSON.stringify({app:'mijn-uren',versie:1,data:D}),'application/json');
  else if(i=='rs')$('rf').click()});
-document.addEventListener('submit',e=>{e.preventDefault();({fs:saveSetup,fi:async()=>{if(await save(imp,'Back-up teruggezet')){close();form=null;draw()}}})[e.target.id]?.()});
+document.addEventListener('submit',e=>{e.preventDefault();({fs:saveSetup,fww:wwWijzig,fgb:gebAdd,fi:async()=>{if(await save(imp,'Back-up teruggezet')){close();form=null;draw()}}})[e.target.id]?.()});
 document.addEventListener('input',e=>{const i=e.target.id;if(i=='fc'){const c=parse(e.target.value),a=dv(),on=a.map(x=>x>0);if(c>0){const s=spread(c,on.some(Boolean)?on:[1,1,1,1,1]);a.forEach((_,k)=>$('fd'+k).value=hv(s[k])||'0')}tot()}
  else if(/^fd\d$/.test(i))tot();});
 document.addEventListener('focusin',e=>{if(e.target.matches('#wt input:not([data-k=note])'))e.target.select()});
@@ -511,7 +525,7 @@ hot?.ready?hot.ready(start):start(hot?.data||terug);
 </script>
 <script>
 /* automatisch bijwerken: bij openen, bij terugkeren naar de app en elk half uur kijken of er een nieuwe versie is */
-if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='5f021c258b',sw=navigator.serviceWorker;
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='d869db0fb5',sw=navigator.serviceWorker;
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const kijk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)kijk()});addEventListener('online',kijk);setInterval(kijk,18e5)}).catch(()=>{});
  let bezig=false;sw.addEventListener('controllerchange',async()=>{if(bezig||!sw.controller)return;const v=await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);sw.controller.postMessage('versie',[c.port2]);setTimeout(ok,5000)});if(!v||v=='mijn-uren-'+VER||bezig)return;bezig=true;
   /* pas verversen als er niets wordt ingevuld */
