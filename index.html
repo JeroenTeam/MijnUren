@@ -511,7 +511,7 @@ hot?.ready?hot.ready(start):start(hot?.data||terug);
 </script>
 <script>
 /* automatisch bijwerken: bij openen, bij terugkeren naar de app en elk half uur kijken of er een nieuwe versie is */
-if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='b24379b7af',sw=navigator.serviceWorker;
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='5f021c258b',sw=navigator.serviceWorker;
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const kijk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)kijk()});addEventListener('online',kijk);setInterval(kijk,18e5)}).catch(()=>{});
  let bezig=false;sw.addEventListener('controllerchange',async()=>{if(bezig||!sw.controller)return;const v=await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);sw.controller.postMessage('versie',[c.port2]);setTimeout(ok,5000)});if(!v||v=='mijn-uren-'+VER||bezig)return;bezig=true;
   /* pas verversen als er niets wordt ingevuld */

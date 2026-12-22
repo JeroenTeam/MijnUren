@@ -1,0 +1,12 @@
+{
+  "name": "mijnuren",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Alleen een lijst van de gebruikte bibliotheken, zodat Dependabot waarschuwt bij een lek. De app zelf gebruikt dit bestand niet.",
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "firebase": "13.5.1",
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9"
+  }
+}
