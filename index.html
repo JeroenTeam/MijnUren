@@ -250,9 +250,9 @@ function draw(){
  $('nav').innerHTML=TABS.map(([k,n])=>`<button data-tab="${k}" aria-current="${(L?tab:'inst')==k}">${n}</button>`).join('');
  if(!L){if(hm){form=null;home(L)}else if(form!='setup'+jaar)setup(true);return}
  if(form&&form.startsWith('setup'))form=null;
- for(const[k,a,b]of[['vak','sv','svp'],['over','so','sop']]){const s=saldo(L[k],t),e=eind(L[k]);$(a).textContent=uur(s);
+ for(const[k,a,b]of[['vak','sv','svp'],['over','so','sop']]){const s=saldo(L[k],t),e=eind(L[k]);/* groot: wat er overblijft na alles wat al is ingepland */$(a).textContent=uur(e);
   const pl=L[k].filter(x=>!x.first&&x.s>t),min=-pl.filter(x=>x.m<0).reduce((q,x)=>q+x.m,0),pls=pl.filter(x=>x.m>0).reduce((q,x)=>q+x.m,0);
-  $(b).textContent=pl.length?(t<L[k][0].s?'uur op '+kort(L[k][0].s):'uur nu')+'. Eind '+jaar+': '+uur(e)+' uur'+(min?', na '+uur(min)+' uur gepland':'')+(pls?(min?' en ':', met ')+uur(pls)+' uur erbij':''):'uur'}
+  $(b).textContent=min||pls?'uur over'+(min?', na '+uur(min)+' uur ingepland':'')+(pls?(min?' en ':', met ')+uur(pls)+' uur erbij':'')+'. Stand '+(t<L[k][0].s?'op '+kort(L[k][0].s):'vandaag')+': '+uur(s)+' uur':'uur'}
   if(tab=='inst'){if(form!='inst'+jaar)setup(false);else vpList();return}
  form=null;({home,week,saldo:verloop,kal,exp})[tab](L)}
 const wkn=m=>{const d=dt(add(m,3));return 1+Math.round((dt(m)-dt(mon(iso(new Date(d.getFullYear(),0,4,12)))))/6048e5)};
