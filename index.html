@@ -194,14 +194,14 @@ let D={},ready=false,store=null,tab='home',per='week',jaar=Math.max(EERST,+now()
 function local(){const K='mijn-uren-v1',rd=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};
  const sv=()=>localStorage.setItem(K,JSON.stringify(D));D=rd();ready=true;
  store={async put(i,v){D={...D,[i]:v};sv()},async del(i){const q={...D};delete q[i];D=q;sv()}};
- addEventListener('storage',e=>{if(e.key==K){D=rd();draw()}});say('');draw()}
+ addEventListener('storage',e=>{if(e.key==K){D=rd();draw()}});say('');std();draw()}
 async function cloud(){
  const late=setTimeout(()=>say('Je uren zijn nog niet bereikbaar. Controleer je internetverbinding; zodra die er is, verschijnen ze vanzelf.'),10000);
  try{const[db,u]=await Promise.all([claude.use('db'),claude.use('user')]),id=db&&u?await u.id():null;
   if(!id){clearTimeout(late);say('Opslaan kan hier niet. Open de app terwijl je bent ingelogd bij Claude.');return}
   const col=db.collection('data/users/'+id);
   store={async put(i,v){await col.doc(i).set(v);D=lap({...D,[i]:v})},async del(i){await col.doc(i).delete();const q={...D};delete q[i];D=lap(q)}};
-  col.onSnapshot(q=>{const n={};q.docs.forEach(d=>n[d.id]=d.data());D=lap(n);if(!q.metadata.fromCache){ready=true;clearTimeout(late);say('')}if(ready||q.size)draw()},
+  col.onSnapshot(q=>{const n={};q.docs.forEach(d=>n[d.id]=d.data());D=lap(n);if(!q.metadata.fromCache){ready=true;clearTimeout(late);say('');std()}if(ready||q.size)draw()},
    e=>{clearTimeout(late);ready=false;say('De verbinding met je gegevens is verbroken ('+e.code+'). Sluit de app en open hem opnieuw.')})
  }catch(e){clearTimeout(late);say('Je uren konden niet worden geladen. Sluit de app en open hem opnieuw.')}}
 /* Firebase: alleen in de live versie, die window.FB met de projectgegevens meegeeft. Werkt ook zonder internet: de SDK bewaart alles op het apparaat en werkt bij zodra er verbinding is. */
@@ -219,7 +219,7 @@ function fire(){firebase.initializeApp(window.FB);const au=firebase.auth(),db=fi
    col=db.collection('users').doc(u.uid).collection('uren'),fout=e=>toast(e.code=='permission-denied'?'Niet opgeslagen: je hebt geen toegang. Controleer de regels in Firebase.':'Niet opgeslagen ('+e.code+').');
   /* niet wachten op de server: zonder internet zou dat blijven hangen */
   store={async put(i,v){col.doc(i).set(v).catch(fout);D={...D,[i]:v}},async del(i){col.doc(i).delete().catch(fout);const q={...D};delete q[i];D=q}};
-  stop=col.onSnapshot({includeMetadataChanges:true},q=>{pend=q.metadata.hasPendingWrites;const n={};q.docs.forEach(d=>n[d.id]=d.data());D=lap(n);if(!ready&&(!q.metadata.fromCache||q.size)){ready=true;clearTimeout(late);say('')}if(ready&&(eerste||q.docChanges().length)){eerste=false;draw()}stat()},
+  stop=col.onSnapshot({includeMetadataChanges:true},q=>{pend=q.metadata.hasPendingWrites;const n={};q.docs.forEach(d=>n[d.id]=d.data());D=lap(n);if(!ready&&(!q.metadata.fromCache||q.size)){ready=true;clearTimeout(late);say('')}if(ready&&!q.metadata.fromCache)std();if(ready&&(eerste||q.docChanges().length)){eerste=false;draw()}stat()},
    e=>{clearTimeout(late);ready=false;say(e.code=='permission-denied'?'Geen toegang tot je gegevens. Controleer de regels van de database in Firebase.':'De verbinding met je gegevens is verbroken ('+e.code+'). Open de app opnieuw.')})});
  uitloggen=async()=>{if(pend)return toast('Er staat nog invoer op dit apparaat die niet is bijgewerkt. Maak eerst verbinding met internet.');if(stop){stop();stop=null}await au.signOut();try{await db.terminate();await db.clearPersistence()}catch{}location.reload()};
  ACC={async wijzig(oud,nieuw){const u=au.currentUser;await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,oud));await u.updatePassword(nieuw)},link:m=>au.sendPasswordResetEmail(m)};
@@ -227,6 +227,12 @@ function fire(){firebase.initializeApp(window.FB);const au=firebase.auth(),db=fi
  $('inl').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const m=$('inl_e').value.trim(),w=$('inl_w').value;if(!m||!w)return $('inl_f').textContent='Vul je e-mailadres en wachtwoord in.';$('inl_f').textContent='';try{await au.signInWithEmailAndPassword(m,w)}catch(x){$('inl_f').textContent=F(x)}});
  $('inl_r').onclick=async()=>{const m=$('inl_e').value.trim();if(!m)return $('inl_f').textContent='Vul eerst je e-mailadres in.';try{await au.sendPasswordResetEmail(m);$('inl_f').textContent='Als dit adres bekend is, krijg je een e-mail om een nieuw wachtwoord te kiezen.'}catch(x){$('inl_f').textContent=x.code=='auth/user-not-found'?'Als dit adres bekend is, krijg je een e-mail om een nieuw wachtwoord te kiezen.':F(x)}}}
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+
+/* Eenmalig per opgeslagen jaar: de standaard vrije dagen aanzetten. std:1 onthoudt dat, zodat een vinkje dat iemand daarna uitzet ook uit blijft. Alleen aanroepen met gegevens van de server, anders kan een oude kopie nieuwere instellingen overschrijven. */
+function std(){let n=0;for(const i of Object.keys(D)){const c=D[i],y=+i.slice(5);if(!/^jaar-\d{4}$/.test(i)||y<EERST||c.std)continue;
+  const A=vpl(c),M=VST(y).filter(q=>!A.some(z=>z.d==q.d)),F=Array.isArray(c.feest)?c.feest:[],G=HOL.filter(h=>h[2]&&!F.includes(h[0])).map(h=>h[0]);n+=M.length+G.length;
+  edit(i,{...c,std:1,verplicht:[...A,...M].sort((a,b)=>a.d<b.d?-1:1),feest:[...F,...G]})}
+ if(n){if(form?.startsWith('inst'))form=null;toast('De feestdagen, Goede Vrijdag en Dag na Hemelvaart staan nu standaard aan. Je saldo is bijgewerkt.')}}
 
 /* cellen in de weektabel: direct zichtbaar, daarna één voor één opgeslagen */
 const P={};let fl=false;
@@ -388,7 +394,7 @@ async function saveSetup(){const er=t=>{$('fe').textContent=t},own=D['jaar-'+jaa
  if(!isD(st)||+st.slice(0,4)!=jaar||!isD(van)||+van.slice(0,4)!=jaar)return er('Kies datums in '+jaar+'.');
  let R=(own?own.roosters||[]:[]).filter(q=>q.van!=van);
  R=[...R,{van,contract:N.contract,dagen:[...dg,0,0]}].sort((a,b)=>a.van<b.van?-1:1);
- const v={roosters:R,vakStart:N.vak,overStart:N.over,start:st,naam:$('fnm').value.trim(),functie:$('ffu').value.trim(),afdeling:$('faf').value.trim(),verplicht:vpNu(),feest:HOL.filter(h=>$('fh_'+h[0]).checked).map(h=>h[0])};
+ const v={std:1,roosters:R,vakStart:N.vak,overStart:N.over,start:st,naam:$('fnm').value.trim(),functie:$('ffu').value.trim(),afdeling:$('faf').value.trim(),verplicht:vpNu(),feest:HOL.filter(h=>$('fh_'+h[0]).checked).map(h=>h[0])};
  er('');if(await save([['jaar-'+jaar,v]],'Instellingen opgeslagen',!!own)){form=null;if(!own)tab='week';draw()}}
 
 /* ===== vensters ===== */
@@ -528,7 +534,7 @@ hot?.ready?hot.ready(start):start(hot?.data||terug);
 </script>
 <script>
 /* automatisch bijwerken: bij openen, bij terugkeren naar de app en elk half uur kijken of er een nieuwe versie is */
-if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='bfc2aafcd6',sw=navigator.serviceWorker;
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='6ebc6dfc6f',sw=navigator.serviceWorker;
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const kijk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)kijk()});addEventListener('online',kijk);setInterval(kijk,18e5)}).catch(()=>{});
  let bezig=false;sw.addEventListener('controllerchange',async()=>{if(bezig||!sw.controller)return;const v=await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);sw.controller.postMessage('versie',[c.port2]);setTimeout(ok,5000)});if(!v||v=='mijn-uren-'+VER||bezig)return;bezig=true;
   /* pas verversen als er niets wordt ingevuld */
