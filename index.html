@@ -94,7 +94,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 #wt th{font-size:13px;line-height:1.25;padding:6px 4px;text-align:center;vertical-align:bottom}#wt th:nth-child(-n+2),#wt th:last-child{text-align:left}
 #wt td{padding:4px;text-align:center}#wt td:nth-child(-n+2){text-align:left;white-space:nowrap}#wt td:nth-child(n+4):nth-child(-n+9){width:clamp(84px,7.4vw,130px)}#wt td.no{min-width:150px}
 #wt input{text-align:center;padding:6px 4px}#wt .no input{text-align:left;padding:6px 10px}
-#wt input:disabled{opacity:.45}#wt input[aria-invalid=true]{border:2px solid var(--red)}
+#wt input:disabled{opacity:.45}#wt .vs input:disabled{opacity:1;background:var(--track);cursor:not-allowed}#wt input[aria-invalid=true]{border:2px solid var(--red)}
 #wt .tt{font-weight:700}#wt tr.now td:first-child{color:var(--red);font-weight:700}#wt tr.we{background:var(--we)}#wt tr.we:not(.vol){color:var(--mut)}#wt tr.we:not(.vol) .tt{font-weight:400}#wt tr.we:not(.vol) input:not(:focus){background:none;border-color:var(--line)}#wt tr.we:not(.vol) input::placeholder{color:transparent}
 #wt tr.bd td{grid-column:1/-1;text-align:left;font-size:14px;font-weight:700;padding:7px 10px;border:0;background:var(--track);color:var(--ink)}#wt tr.bd.wb td{background:var(--we);color:var(--mut);font-weight:600;border-top:1px solid var(--leave)}#wt tr.bd{padding:0!important;border:0!important}
 #wt tfoot td{padding:12px 4px}
@@ -161,9 +161,11 @@ function rooster(D,s){const c=cfg(D,+s.slice(0,4));if(!c)return 0;const r=[...(c
 function worked(r){if(!r)return 0;if(r.modus=='totaal')return n0(r.uren);const a=tmin(r.begin),b=tmin(r.eind);if(a==null||b==null)return 0;return Math.max(0,(b<a?b+1440:b)-a-n0(r.pauze))}
 /* Verplichte vrije dag: gaat van het verlofsaldo af, niet op feestdagen of roostervrije dagen */
 const vpl=c=>(c&&Array.isArray(c.verplicht)?c.verplicht:[]).filter(q=>q&&isD(q.d)),vplDag=(D,s)=>holName(D,s)||!rooster(D,s)?null:vpl(D['jaar-'+s.slice(0,4)]).find(q=>q.d===s)||null;
+/* Feestdagen en verplichte vrije dagen liggen vast: de uren volgen uit de instellingen en zijn in de weektabel niet te wijzigen. Uren uit een ouder record tellen dan niet mee; de notitie blijft. */
+const vast=(D,s)=>!!holName(D,s)||!!vplDag(D,s);
 /* Eén dag. w = gewerkt zonder overuren. Records zonder v:2 komen uit een oudere versie en worden omgerekend. Zonder record telt een feestdag als betaald verzuim. */
-function day(D,s){const r=D['dag-'+s],ro=rooster(D,s),h=holName(D,s)?ro:0,vp=vplDag(D,s),x={ro,w:0,ov:0,ziek:0,feest:h,vak:vp&&!r?ro:0,vp,tvt:0,note:'',has:!!r};
- if(r&&r.v==2)for(const[k]of KOL)x[k]=n0(r[k]);
+function day(D,s){const r=D['dag-'+s],ro=rooster(D,s),h=holName(D,s)?ro:0,vp=vplDag(D,s),vs=vast(D,s),x={ro,w:0,ov:0,ziek:0,feest:h,vak:vp?ro:0,vp,vs,tvt:0,note:'',has:!!r};
+ if(vs);else if(r&&r.v==2)for(const[k]of KOL)x[k]=n0(r[k]);
  else if(r){for(const k of['ziek','vak','tvt'])x[k]=n0(r[k]);x.feest+=n0(r.bijz);const w=worked(r);x.ov=w?Math.min(w,Math.max(0,w+x.ziek+x.vak+x.tvt+n0(r.bijz)-(ro-h))):0;x.w=w-x.ov}
  if(r)x.note=String(r.notitie||'');x.tot=x.w+x.ov;x.som=x.w+x.ziek+x.feest+x.vak+x.tvt;return x}
 function dagen(D,y){const S=new Set(Object.keys(D).filter(k=>k.startsWith('dag-'+y)).map(k=>k.slice(4))),c=D['jaar-'+y];if(c)for(const s of Object.values(hols(y)))if(s>=c.start&&holName(D,s)&&rooster(D,s))S.add(s);for(const q of vpl(c))if(q.d>=c.start&&q.d.slice(0,4)==y&&vplDag(D,q.d))S.add(q.d);return[...S].sort()}
@@ -275,23 +277,24 @@ function week(){const ds=DAG.map((_,i)=>add(ma,i)),wn=wkn(ma);
  <div id="hint" class="h" role="status"></div><div><button id="fill"></button></div>`;
  patch()}
 function patch(){const ds=DAG.map((_,i)=>add(ma,i)),t=now(),S={ro:0,tot:0},H=[];
- ds.forEach((s,i)=>{const x=day(D,s),tr=document.querySelector(`#wt tr[data-s="${s}"]`),op=open1(s),hn=holName(D,s);tr.classList.toggle('now',s==t);tr.classList.toggle('vol',x.has);
+ ds.forEach((s,i)=>{const x=day(D,s),tr=document.querySelector(`#wt tr[data-s="${s}"]`),op=open1(s),hn=holName(D,s);tr.classList.toggle('now',s==t);tr.classList.toggle('vol',x.has);tr.classList.toggle('vs',op&&x.vs);
   tr.querySelector('.ro').textContent=uur(x.ro);tr.querySelector('.tt').textContent=op?uur(x.tot):'';
-  for(const k of[...KOL.map(q=>q[0]),'note']){const e=$('c_'+i+'_'+k);e.disabled=!op;if(e!==document.activeElement&&e.getAttribute('aria-invalid')!='true')e.value=!op?'':k=='note'?x.note:lg(x[k]);if(k=='note')e.placeholder=hn||(x.vp?x.vp.t||'Verplichte vrije dag':'Notitie')}
+  for(const k of[...KOL.map(q=>q[0]),'note']){const e=$('c_'+i+'_'+k);e.disabled=!op||x.vs&&k!='note';if(e!==document.activeElement&&e.getAttribute('aria-invalid')!='true')e.value=!op?'':k=='note'?x.note:lg(x[k]);if(k=='note')e.placeholder=hn||(x.vp?x.vp.t||'Verplichte vrije dag':'Notitie')}
   if(!op)return;S.ro+=x.ro;S.tot+=x.tot;for(const[k]of KOL)S[k]=(S[k]||0)+x[k];
-  if(x.vp&&x.has&&x.vak<x.ro)H.push(DAGL[i][0].toUpperCase()+DAGL[i].slice(1)+' is een verplichte vrije dag, maar er staan '+(x.vak?'maar '+uur(x.vak):'geen')+' verlofuren.');
+  if(x.vs){H.push(DAGL[i][0].toUpperCase()+DAGL[i].slice(1)+' is een '+(hn?'feestdag ('+hn+')':'verplichte vrije dag'+(x.vp.t?' ('+x.vp.t+')':''))+'. De uren staan vast; aanpassen kan alleen bij Instellingen.');return}
   const v=x.som-x.ro;if(x.has&&v&&(x.w||x.som))H.push(DAGL[i][0].toUpperCase()+DAGL[i].slice(1)+': '+uur(Math.abs(v))+' uur '+(v>0?'meer':'minder')+' ingevuld dan ingeroosterd (overuren niet meegeteld).')});
  for(const k in S)$('s_'+k).textContent=uur(S[k]);
  if(document.querySelector('#wt [aria-invalid=true]'))H.unshift('De rood omrande cel is niet opgeslagen. Vul uren in als 7,5 of 7:30, met een maximum van 24.');
  const no=ds.filter(s=>!open1(s));if(no.length)H.push(kort(no[0])+(no.length>1?' tot en met '+kort(no[no.length-1]):'')+' hoort bij '+no[0].slice(0,4)+'. Dat jaar heb je nog niet ingesteld.');
  if(SYN)stat();$('hint').innerHTML=H.map(q=>`<p>${esc(q)}</p>`).join('');const l=empties().length;$('fill').hidden=!l;$('fill').textContent=(l==1?'1 lege werkdag':l+' lege werkdagen')+' vullen met de ingeroosterde uren'}
 function cel(e){const s=e.closest('tr').dataset.s,k=e.dataset.k,x=day(D,s);if(!ready){toast('Nog geen verbinding, er is niets opgeslagen.');return}
+ if(x.vs){if(k!='note'){patch();return}const o=D['dag-'+s],t=e.value.trim();if(o||t)edit('dag-'+s,o?(!t&&o.v==2&&!KOL.some(([q])=>o[q])?null:{...o,notitie:t}):{...vol(s,'w',0),notitie:t});else patch();return}
  if(k=='note')x.note=e.value.trim();else{const m=parse(e.value);if(m==null||m<0||m>1440){e.setAttribute('aria-invalid','true');patch();return}e.removeAttribute('aria-invalid');x[k]=m;
   if(k=='w'){const mx=Math.max(0,x.ro-x.feest);if(m>mx){x.w=mx;x.ov+=m-mx;toast(uur(m-mx)+' uur boven je rooster staat nu bij overuren.')}}}
  const v={v:2,notitie:x.note};for(const[q]of KOL)v[q]=x[q];
- const leeg=!x.note&&!KOL.some(([q])=>x[q])&&!holName(D,s)&&!x.vp;if(leeg&&!D['dag-'+s]){patch();return}
+ const leeg=!x.note&&!KOL.some(([q])=>x[q]);if(leeg&&!D['dag-'+s]){patch();return}
  const a=document.activeElement;if(a===e)e.value=k=='note'?x.note:lg(x[k]);edit('dag-'+s,leeg?null:v);draw()}
-function goDay(s){if(open1(s))jaar=+s.slice(0,4);ma=mon(s);tab='week';form=null;draw();const e=$('c_'+wd(s)+'_w');e.scrollIntoView({block:'center'});e.focus();e.select()}
+function goDay(s){if(open1(s))jaar=+s.slice(0,4);ma=mon(s);tab='week';form=null;draw();const e=$('c_'+wd(s)+(vast(D,s)?'_note':'_w'));e.scrollIntoView({block:'center'});e.focus();e.select()}
 const empties=()=>DAG.map((_,i)=>add(ma,i)).filter(s=>s<=now()&&open1(s)&&!D['dag-'+s]&&rooster(D,s)&&!holName(D,s)&&!vplDag(D,s));
 const vol=(s,k,m)=>({v:2,w:0,ov:0,ziek:0,feest:0,vak:0,tvt:0,notitie:'',[k]:m});
 const VK=[['tot','Totaal gewerkt'],['ziek','Ziek'],['feest','Betaald verzuim'],['vak','Verlof opgenomen'],['sv','Saldo verlof'],['ov','Overuren erbij'],['tvt','Overuren opgenomen'],['so','Saldo overuren']];
@@ -310,7 +313,7 @@ function verloop(L){const t=now(),R=[],T={},op=$('vd')?.open,
  <div class="row"><button data-tab="exp">Rapport en Export</button></div>`;led(L)}
 function led(L){const A=[...L[soort]].reverse(),t=now();
  $('lg').innerHTML=`<div class="row seg" style="margin-bottom:10px">${[['vak','Verlof'],['over','Overuren']].map(([k,n])=>`<button data-s="${k}" aria-pressed="${soort==k}">${n}</button>`).join('')}</div>
- <table id="led"><thead><tr><th>Datum</th><th>Wat</th><th>Uren</th><th>Saldo</th></tr></thead><tbody>${A.map(a=>`<tr class="${!a.first&&a.s>t?'f':''}"><td>${kort(a.s)}</td><td>${esc(a.t)}${!a.first&&a.s>t?' (gepland)':''} ${a.day?`<button data-day="${a.s}">Wijzig</button>`:a.id?`<button data-del="${esc(a.id)}">Verwijder</button>`:''}</td><td>${pm(a.m)}</td><td><b>${uur(a.r)}</b></td></tr>`).join('')}</tbody></table>`}
+ <table id="led"><thead><tr><th>Datum</th><th>Wat</th><th>Uren</th><th>Saldo</th></tr></thead><tbody>${A.map(a=>`<tr class="${!a.first&&a.s>t?'f':''}"><td>${kort(a.s)}</td><td>${esc(a.t)}${!a.first&&a.s>t?' (gepland)':''} ${a.day&&!vast(D,a.s)?`<button data-day="${a.s}">Wijzig</button>`:a.id?`<button data-del="${esc(a.id)}">Verwijder</button>`:''}</td><td>${pm(a.m)}</td><td><b>${uur(a.r)}</b></td></tr>`).join('')}</tbody></table>`}
 
 /* ===== kalender ===== */
 const kdStart=()=>now()<EERST+'-01-01'?EERST+'-01-01':now(),HF=s=>s[0].toUpperCase()+s.slice(1);
@@ -344,14 +347,14 @@ function setup(first){form=(first?'setup':'inst')+jaar;const own=D['jaar-'+jaar]
  <fieldset><legend>Beginsaldo</legend><div class="g"><label>Vakantie-uren op 1 januari<input id="fva" inputmode="decimal" value="${own?v(n0(c.vakStart),1):''}" placeholder="bijv. 200"></label><label>Overuren op 1 januari<input id="fo" inputmode="decimal" value="${own?v(n0(c.overStart),1):P?v(eind(P.over),1):''}" placeholder="0"></label><label>Saldi gelden vanaf<input id="fst" type="date" min="${jaar}-01-01" max="${jaar}-12-31" value="${st}"></label></div>
  ${P?`<p class="h">Eindsaldo ${jaar-1}: ${uur(eind(P.vak))} vakantie-uren en ${uur(eind(P.over))} overuren. Tel bij je vakantie-uren zelf het nieuwe tegoed van ${jaar} op.</p>`:''}
  <p class="h">Begin je midden in het jaar? Vul je saldo van dat moment in, met die datum. Eerdere dagen tellen dan niet mee in je saldo.</p></fieldset>
- <fieldset><legend>Vrije feestdagen</legend><p class="h">Op deze dagen staan je ingeroosterde uren vanzelf bij betaald verzuim.</p><div class="g" style="gap:0 14px">${HOL.map(([id,n])=>`<label class="c"><input type="checkbox" id="fh_${id}" ${fe.includes(id)?'checked':''}><span>${n}, ${DAG[wd(h[id])]} ${kort(h[id])}</span></label>`).join('')}</div></fieldset>
- <fieldset><legend>Verplichte vrije dagen</legend><p class="h">Dagen waarop je verplicht vrij bent. Je ingeroosterde uren gaan die dag vanzelf van je verlofsaldo af. Aanvinken wordt meteen verwerkt.</p><div id="ps" class="g" style="gap:0 14px"></div><p><b>Andere dag toevoegen</b></p>
+ <fieldset><legend>Vrije feestdagen</legend><p class="h">Op deze dagen staan je ingeroosterde uren vanzelf bij betaald verzuim. Bij Uren invullen kun je ze niet wijzigen.</p><div class="g" style="gap:0 14px">${HOL.map(([id,n])=>`<label class="c"><input type="checkbox" id="fh_${id}" ${fe.includes(id)?'checked':''}><span>${n}, ${DAG[wd(h[id])]} ${kort(h[id])}</span></label>`).join('')}</div></fieldset>
+ <fieldset><legend>Verplichte vrije dagen</legend><p class="h">Dagen waarop je verplicht vrij bent. Je ingeroosterde uren gaan die dag vanzelf van je verlofsaldo af. Bij Uren invullen kun je ze niet wijzigen. Aanvinken wordt meteen verwerkt.</p><div id="ps" class="g" style="gap:0 14px"></div><p><b>Andere dag toevoegen</b></p>
  <div class="g"><label>Datum<input type="date" id="pa" min="${jaar}-01-01" max="${jaar}-12-31"></label><label>Omschrijving<input id="po" required maxlength="60" autocomplete="off" placeholder="bijv. brugdag"></label><button type="button" id="pt">Toevoegen</button></div><p class="err" id="pe" role="alert" hidden></p><div id="pl"></div></fieldset>
  <p class="err" id="fe" role="alert"></p><div class="row"><button class="p" type="submit">${first?'Opslaan en beginnen':'Instellingen opslaan'}</button></div></form>
  ${uitloggen?`<fieldset><legend>Account</legend><p class="h">Ingelogd als ${esc(wiein)}. Je uren worden op al je apparaten bijgewerkt.</p><div class="row"><button id="uit">Uitloggen op dit apparaat</button></div>
  <form id="fww" novalidate><h3>Wachtwoord wijzigen</h3><input type="email" autocomplete="username" value="${esc(wiein)}" hidden><div class="g"><label>Huidig wachtwoord<input id="ww_o" type="password" autocomplete="current-password"></label><label>Nieuw wachtwoord<input id="ww_n" type="password" autocomplete="new-password"></label><label>Herhaal nieuw wachtwoord<input id="ww_h" type="password" autocomplete="new-password"></label></div><p class="h">Minstens 10 tekens. Andere apparaten vragen daarna om opnieuw in te loggen.</p><p id="ww_m" role="status" hidden></p><div class="row"><button class="p" type="submit">Wachtwoord wijzigen</button></div></form></fieldset>
  <fieldset id="bhr" hidden><legend>Beheer: gebruikers</legend><p class="h">Alleen jij als beheerder ziet dit. Stuur een gebruiker een link om een nieuw wachtwoord te kiezen. Een nieuw account maak je aan in Firebase.</p><div id="gl"></div><form id="fgb" novalidate><div class="g"><label>Naam<input id="gb_n" maxlength="60" autocomplete="off"></label><label>E-mailadres<input id="gb_e" type="email" maxlength="120" autocomplete="off"></label><button type="submit">Aan lijst toevoegen</button></div><p id="gb_m" class="err" role="alert" hidden></p></form></fieldset>`:''}<fieldset><legend>Back-up</legend><p class="h">Bewaar af en toe een kopie van al je gegevens, of zet een eerdere kopie terug.</p><div class="row"><button id="bk">Back-up downloaden</button><button id="rs">Back-up terugzetten</button><input type="file" id="rf" accept=".json,application/json" hidden></div></fieldset>`;
- if(!own&&vpY!=jaar){const v=D['jaar-'+(jaar-1)],V=VST(jaar);vpN=v?VST(jaar-1).flatMap((q,i)=>vpl(v).some(z=>z.d==q.d)?[V[i]]:[]):[];vpY=jaar}vpList();gebList();tot()}
+ if(!own&&vpY!=jaar){const v=D['jaar-'+(jaar-1)],V=VST(jaar);vpN=v?VST(jaar-1).flatMap((q,i)=>vpl(v).some(z=>z.d==q.d)?[V[i]]:[]):V;vpY=jaar}vpList();gebList();tot()}
 /* wachtwoord en beheer (alleen in de live versie) */
 const meld=(i,t,goed)=>{const e=$(i);if(!e)return;e.textContent=t;e.hidden=!t;e.className=goed?'':'err'};
 async function wwWijzig(){const o=$('ww_o').value,n=$('ww_n').value,b=$('fww').querySelector('button');if(!o)return meld('ww_m','Vul je huidige wachtwoord in.');if(n.length<10)return meld('ww_m','Het nieuwe wachtwoord moet minstens 10 tekens hebben.');if(n!=$('ww_h').value)return meld('ww_m','De twee nieuwe wachtwoorden zijn niet gelijk.');if(n==o)return meld('ww_m','Kies een ander wachtwoord dan je huidige.');
@@ -505,7 +508,7 @@ document.addEventListener('submit',e=>{e.preventDefault();({fs:saveSetup,fww:wwW
 document.addEventListener('input',e=>{const i=e.target.id;if(i=='fc'){const c=parse(e.target.value),a=dv(),on=a.map(x=>x>0);if(c>0){const s=spread(c,on.some(Boolean)?on:[1,1,1,1,1]);a.forEach((_,k)=>$('fd'+k).value=hv(s[k])||'0')}tot()}
  else if(/^fd\d$/.test(i))tot();});
 document.addEventListener('focusin',e=>{if(e.target.matches('#wt input:not([data-k=note])'))e.target.select()});
-document.addEventListener('keydown',e=>{const c=e.target;if(e.key=='Enter'&&['pa','po'].includes(c.id)){e.preventDefault();return vpAdd()}if(!c.matches?.('#wt input')||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const n=$('c_'+(+c.id.split('_')[1]+(e.key=='ArrowUp'?-1:1))+'_'+c.dataset.k);if(n&&!n.disabled)n.focus();else c.blur()});
+document.addEventListener('keydown',e=>{const c=e.target;if(e.key=='Enter'&&['pa','po'].includes(c.id)){e.preventDefault();return vpAdd()}if(!c.matches?.('#wt input')||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const st=e.key=='ArrowUp'?-1:1;let i=+c.id.split('_')[1]+st,n;while((n=$('c_'+i+'_'+c.dataset.k))&&n.disabled)i+=st;if(n)n.focus();else c.blur()});
 document.addEventListener('change',e=>{if(e.target.matches('#wt input'))return cel(e.target);
  if(e.target.dataset.ps){const d=e.target.dataset.ps,q=VST(jaar).find(z=>z.d==d),aan=e.target.checked,A=vpNu().filter(z=>z.d!=d);if(aan)A.push(q);Promise.resolve(vpZet(A,q.t+(aan?' toegevoegd':' verwijderd'))).then(vpList);return}if(e.target.id=='rf'&&e.target.files[0]){restore(e.target.files[0]);e.target.value=''}});
 let last=now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&last!=now()){last=now();if(!form)draw()}});
@@ -525,7 +528,7 @@ hot?.ready?hot.ready(start):start(hot?.data||terug);
 </script>
 <script>
 /* automatisch bijwerken: bij openen, bij terugkeren naar de app en elk half uur kijken of er een nieuwe versie is */
-if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='d869db0fb5',sw=navigator.serviceWorker;
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const VER='bfc2aafcd6',sw=navigator.serviceWorker;
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const kijk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)kijk()});addEventListener('online',kijk);setInterval(kijk,18e5)}).catch(()=>{});
  let bezig=false;sw.addEventListener('controllerchange',async()=>{if(bezig||!sw.controller)return;const v=await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);sw.controller.postMessage('versie',[c.port2]);setTimeout(ok,5000)});if(!v||v=='mijn-uren-'+VER||bezig)return;bezig=true;
   /* pas verversen als er niets wordt ingevuld */
